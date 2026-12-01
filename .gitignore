@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+
+# Runtime secrets & SQLite database
+data/.secret_key
+data/*.db
+data/*.db-journal
+data/*.db-wal
+data/*.db-shm
+
+# Frontend dependencies, build outputs & local env
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+frontend/.env*.local
+frontend/next-env.d.ts
+frontend/*.tsbuildinfo
+
+# OS
+.DS_Store
+Thumbs.db

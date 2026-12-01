@@ -1,0 +1,11 @@
+.vc-zen-restore {
+  position: fixed;
+  top: 18px;
+  right: 22px;
+  z-index: 60;
+  padding: 10px 18px;
+  border-radius: 999px;
+  cursor: pointer;
+  font-size: 14px;
+  color: #fff;
+}

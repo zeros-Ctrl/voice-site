@@ -1,0 +1,43 @@
+.vc-login-modal__desc {
+  margin: 0 0 14px;
+}
+
+.vc-login-modal__form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.vc-login-modal__field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.vc-login-modal__field > span {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-sub);
+}
+
+.vc-login-modal__field input {
+  width: 100%;
+  padding: 11px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid rgba(186, 230, 253, 0.22);
+  background: rgba(4, 12, 38, 0.55);
+  color: #fff;
+  font-size: 14px;
+  outline: none;
+}
+
+.vc-login-modal__field input:focus {
+  border-color: var(--accent-dny);
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.18);
+}
+
+.vc-login-modal__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}

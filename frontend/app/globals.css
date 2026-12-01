@@ -1,0 +1,174 @@
+/* Unified Component Stylesheets */
+@import "../components/ui/Button.css";
+@import "../components/ui/Badge.css";
+@import "../components/ui/PlayButton.css";
+@import "../components/ui/Modal.css";
+@import "../components/ui/Toast.css";
+
+@import "../components/layout/AppShell.css";
+@import "../components/layout/Topbar.css";
+@import "../components/layout/LoginModal.css";
+@import "../components/player/AudioPlayer.css";
+
+@import "../components/wall/FilterPanel.css";
+@import "../components/wall/TagCard.css";
+@import "../components/wall/TagWall.css";
+@import "../components/detail/DetailPanel.css";
+@import "../components/compose/ComposeForm.css";
+@import "../components/admin/AdminDashboard.css";
+
+/* Global Design Tokens, Reset, Wallpaper & Shared Primitives */
+@layer base {
+  :root {
+    --bg-deep: #07133a;
+    --glass-bg: rgba(10, 24, 68, 0.56);
+    --glass-bg-strong: rgba(8, 19, 56, 0.74);
+    --glass-bg-soft: rgba(14, 34, 92, 0.40);
+    --glass-border: rgba(186, 230, 253, 0.22);
+    --glass-border-hover: rgba(186, 230, 253, 0.48);
+    --text-main: #f0f7ff;
+    --text-sub: rgba(219, 238, 255, 0.76);
+    --text-muted: rgba(186, 218, 252, 0.58);
+    --accent-dny: #38bdf8;
+    --accent-dny-2: #6366f1;
+    --accent-yukino: #c084fc;
+    --accent-yukino-2: #60a5fa;
+    --ok: #34d399;
+    --warn: #fbbf24;
+    --danger: #fb7185;
+    --radius-xl: 22px;
+    --radius-lg: 16px;
+    --radius-md: 12px;
+    --shadow-glass: 0 18px 46px rgba(3, 10, 34, 0.45),
+      inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  }
+
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
+  html {
+    margin: 0;
+    padding: 0;
+    min-height: 100%;
+    background: var(--bg-deep);
+  }
+
+  body {
+    margin: 0;
+    padding: 0;
+    min-height: 100%;
+    color: var(--text-main);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+      "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+    background: transparent;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  a {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  button,
+  input,
+  textarea,
+  select {
+    font: inherit;
+    color: inherit;
+  }
+
+  /* Full-bleed twilight summer wallpaper */
+  .vc-bg-wallpaper {
+    position: fixed;
+    inset: 0;
+    z-index: -2;
+    background: url("/bg.jpg") center center / cover no-repeat;
+    transform: scale(1.01);
+  }
+
+  .vc-bg-scrim {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    background: radial-gradient(
+        ellipse at 65% 28%,
+        rgba(30, 82, 185, 0.16) 0%,
+        rgba(6, 15, 48, 0.46) 70%
+      ),
+      linear-gradient(
+        180deg,
+        rgba(5, 13, 44, 0.58) 0%,
+        rgba(7, 17, 54, 0.24) 38%,
+        rgba(6, 14, 46, 0.62) 100%
+      );
+    transition: opacity 0.45s ease;
+  }
+
+  /* Global Zen Mode state controlled via document.body.classList */
+  body.zen-mode .vc-bg-scrim {
+    opacity: 0.18;
+  }
+
+  body.zen-mode .vc-app-shell {
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(10px);
+  }
+
+  .vc-app-shell {
+    min-height: 100vh;
+    padding: 14px 0 112px;
+    transition: opacity 0.35s ease, transform 0.35s ease;
+  }
+
+  .vc-main-container {
+    width: min(1160px, calc(100% - 28px));
+    margin: 22px auto 0;
+  }
+
+  .vc-glass {
+    background: var(--glass-bg);
+    backdrop-filter: blur(18px) saturate(145%);
+    -webkit-backdrop-filter: blur(18px) saturate(145%);
+    border: 1px solid var(--glass-border);
+    box-shadow: var(--shadow-glass);
+  }
+
+  .vc-stage-card {
+    max-width: 860px;
+    margin: 0 auto;
+    border-radius: var(--radius-xl);
+    padding: 26px 28px;
+    background: var(--glass-bg-strong);
+  }
+
+  .vc-breadcrumb-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 18px;
+  }
+
+  .vc-muted {
+    color: var(--text-sub);
+    font-size: 13px;
+    line-height: 1.55;
+  }
+
+  .vc-form-error {
+    padding: 9px 12px;
+    border-radius: var(--radius-md);
+    background: rgba(244, 63, 94, 0.2);
+    border: 1px solid rgba(251, 113, 133, 0.45);
+    color: #fecdd3;
+    font-size: 13px;
+  }
+
+  .vc-hidden {
+    display: none !important;
+  }
+}

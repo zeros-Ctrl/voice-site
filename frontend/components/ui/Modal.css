@@ -1,0 +1,36 @@
+.vc-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  background: rgba(3, 9, 28, 0.65);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.vc-modal__card {
+  width: min(420px, 100%);
+  border-radius: var(--radius-xl);
+  padding: 24px;
+  background: rgba(8, 21, 62, 0.88);
+}
+
+.vc-modal__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.vc-modal__title {
+  margin: 0;
+  font-size: 18px;
+}
+
+.vc-modal__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}

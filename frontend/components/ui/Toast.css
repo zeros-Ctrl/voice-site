@@ -1,0 +1,36 @@
+.vc-toast-root {
+  position: fixed;
+  top: 84px;
+  right: 20px;
+  z-index: 90;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.vc-toast {
+  padding: 10px 16px;
+  border-radius: 12px;
+  font-size: 13px;
+  color: #fff;
+  background: rgba(8, 22, 66, 0.92);
+  border: 1px solid rgba(125, 211, 252, 0.4);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.4);
+  animation: vcFadeSlide 0.25s ease;
+  transition: opacity 0.26s ease;
+}
+
+.vc-toast--closing {
+  opacity: 0;
+}
+
+@keyframes vcFadeSlide {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
