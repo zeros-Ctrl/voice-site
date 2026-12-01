@@ -16,23 +16,23 @@ export function TagCard({ tag }: TagCardProps) {
   const { playTag, isTagPlaying } = useAudioPlayer();
   const playing = isTagPlaying(tag.id);
   const isReady = tag.status === "ready";
-  const accentType = tag.accent === "yukino" ? "accent-yukino" : "accent-dny";
 
   const cardClasses = [
     "vc-tag-card",
     "vc-glass",
-    tag.accent === "yukino" ? "vc-tag-card--yukino" : "",
     playing ? "vc-tag-card--playing" : "",
   ]
     .filter(Boolean)
     .join(" ");
 
   return (
-    <article className={cardClasses}>
+    <article className={cardClasses} data-accent={tag.accent}>
       <div>
         <div className="vc-tag-card__head">
           <div className="vc-tag-card__badges">
-            <Badge type={accentType}>{tag.preset_short}</Badge>
+            <Badge type="accent" accent={tag.accent}>
+              {tag.preset_short}
+            </Badge>
             <Badge type="cat">{tag.category}</Badge>
           </div>
           <Badge type={tag.status}>{statusLabel(tag.status)}</Badge>

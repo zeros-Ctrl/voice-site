@@ -1,0 +1,24 @@
+.vc-admin-models {
+  max-width: none;
+  margin-bottom: 20px;
+}
+
+.vc-admin-models__head {
+  margin-bottom: 10px;
+}
+
+.vc-admin-models__title {
+  margin: 0;
+  font-size: 19px;
+}
+
+.vc-admin-models__note {
+  margin: 0 0 14px;
+}
+
+.vc-admin-models__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}

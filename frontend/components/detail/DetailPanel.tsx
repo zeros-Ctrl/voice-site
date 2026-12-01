@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
-import { Modal } from "@/components/ui/Modal";
+import { ConfirmModal } from "@/components/ui/ConfirmModal";
 import { PlayButton } from "@/components/ui/PlayButton";
 import { useAudioPlayer } from "@/hooks/useAudioPlayer";
 import { useAuth } from "@/hooks/useAuth";
@@ -130,7 +130,6 @@ export function DetailPanel({ tagId }: DetailPanelProps) {
     );
   }
 
-  const accentType = tag.accent === "yukino" ? "accent-yukino" : "accent-dny";
   const playing = isTagPlaying(tag.id);
 
   return (
@@ -141,7 +140,9 @@ export function DetailPanel({ tagId }: DetailPanelProps) {
             ← 返回标签墙
           </Button>
           <div className="vc-detail__badges">
-            <Badge type={accentType}>{tag.preset_name}</Badge>
+            <Badge type="accent" accent={tag.accent}>
+              {tag.preset_name}
+            </Badge>
             <Badge type="cat"># {tag.category}</Badge>
             <Badge type={tag.status}>{statusLabel(tag.status)}</Badge>
           </div>
@@ -245,34 +246,17 @@ export function DetailPanel({ tagId }: DetailPanelProps) {
         </div>
       </section>
 
-      <Modal
+      <ConfirmModal
         open={deleteOpen}
         title="确认删除标签"
-        onClose={() => !deleting && setDeleteOpen(false)}
-        actions={
-          <>
-            <Button
-              variant="ghost"
-              disabled={deleting}
-              onClick={() => setDeleteOpen(false)}
-            >
-              取消
-            </Button>
-            <Button
-              variant="ghost"
-              danger
-              disabled={deleting}
-              onClick={handleConfirmDelete}
-            >
-              {deleting ? "删除中…" : "确认删除"}
-            </Button>
-          </>
-        }
-      >
-        <p className="vc-muted vc-detail__confirm-text">
-          确定删除标签「{tag.title}」吗？删除后对应的缓存音频文件也将一并移除。
-        </p>
-      </Modal>
+        message={`确定删除标签「${tag.title}」吗？删除后对应的缓存音频文件也将一并移除。`}
+        confirmLabel="确认删除"
+        pendingLabel="删除中…"
+        danger
+        loading={deleting}
+        onCancel={() => setDeleteOpen(false)}
+        onConfirm={handleConfirmDelete}
+      />
     </>
   );
 }

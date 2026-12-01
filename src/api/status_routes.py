@@ -1,19 +1,25 @@
 import shutil
 
 import psutil
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Request
 
+import src.config as config
 from src.auth import is_admin
+from src.container import get_tts_engine
 from src.db import fetch_tag_counts
-from src.synthesis import engine, get_queue_snapshot
+from src.ports.tts import TTSEnginePort
+from src.synthesis import get_queue_snapshot
 
 router = APIRouter()
 
 
 @router.get("/api/status")
-def get_status(request: Request):
+def get_status(
+    request: Request,
+    engine: TTSEnginePort = Depends(get_tts_engine),
+):
     vm = psutil.virtual_memory()
-    disk = shutil.disk_usage("/")
+    disk = shutil.disk_usage(str(config.SITE_ROOT))
     queue_snapshot = get_queue_snapshot()
     total_tags, ready_tags = fetch_tag_counts()
     return {

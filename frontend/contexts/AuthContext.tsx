@@ -7,18 +7,11 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import {
-  fetchAuthMe,
-  fetchPresets,
-  loginAdmin,
-  logoutAdmin,
-} from "@/lib/api";
-import type { VoicePreset } from "@/types";
+import { fetchAuthMe, loginAdmin, logoutAdmin } from "@/lib/api";
 
 export interface AuthContextValue {
   authenticated: boolean;
   authReady: boolean;
-  presets: VoicePreset[];
   loginModalOpen: boolean;
   setAuthenticated: (value: boolean) => void;
   openLoginModal: () => void;
@@ -33,27 +26,29 @@ export const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [authenticated, setAuthenticated] = useState(false);
   const [authReady, setAuthReady] = useState(false);
-  const [presets, setPresets] = useState<VoicePreset[]>([]);
   const [loginModalOpen, setLoginModalOpen] = useState(false);
 
-  const refreshAuth = useCallback(async () => {
+  const refreshAuth = useCallback(async (signal?: AbortSignal) => {
     try {
-      const [me, presetsData] = await Promise.all([
-        fetchAuthMe(),
-        fetchPresets(),
-      ]);
+      const me = await fetchAuthMe({ signal });
       setAuthenticated(Boolean(me.authenticated));
-      setPresets(presetsData.presets || []);
     } catch (err) {
+      if (err instanceof Error && err.name === "AbortError") {
+        return;
+      }
       const msg = err instanceof Error ? err.message : String(err);
-      console.warn("Bootstrap warning:", msg);
+      console.warn("Auth bootstrap warning:", msg);
     } finally {
-      setAuthReady(true);
+      if (!signal?.aborted) {
+        setAuthReady(true);
+      }
     }
   }, []);
 
   useEffect(() => {
-    void refreshAuth();
+    const controller = new AbortController();
+    void refreshAuth(controller.signal);
+    return () => controller.abort();
   }, [refreshAuth]);
 
   const openLoginModal = useCallback(() => setLoginModalOpen(true), []);
@@ -75,14 +70,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       value={{
         authenticated,
         authReady,
-        presets,
         loginModalOpen,
         setAuthenticated,
         openLoginModal,
         closeLoginModal,
         login,
         logout,
-        refreshAuth,
+        refreshAuth: () => refreshAuth(),
       }}
     >
       {children}

@@ -41,13 +41,7 @@ export function AudioPlayer() {
 
             <div className="vc-player-bar__meta">
               <div className="vc-player-bar__title-row">
-                <Badge
-                  type={
-                    currentTag.accent === "yukino"
-                      ? "accent-yukino"
-                      : "accent-dny"
-                  }
-                >
+                <Badge type="accent" accent={currentTag.accent}>
                   {currentTag.preset_short || currentTag.voice_preset}
                 </Badge>
                 <Link

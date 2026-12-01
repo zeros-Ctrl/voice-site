@@ -1,6 +1,8 @@
 "use client";
 
+import { Fragment } from "react";
 import { Button } from "@/components/ui/Button";
+import { usePresets } from "@/hooks/usePresets";
 import type { SystemStatus } from "@/types";
 
 export interface FilterPanelProps {
@@ -26,6 +28,7 @@ export function FilterPanel({
   onCategoryToggle,
   onSearchChange,
 }: FilterPanelProps) {
+  const { characters } = usePresets();
   const activeJob = status?.queue?.active_tag_id ?? null;
   const pendingCount = status?.queue?.pending_ids?.length ?? 0;
 
@@ -35,8 +38,24 @@ export function FilterPanel({
         <div className="vc-filter-panel__title">
           <h1>风铃音声标签墙</h1>
           <p>
-            每一张便签都可以用 <strong>dny（中文 v2Pro）</strong> 或{" "}
-            <strong>雪乃（日文 v1）</strong> 本地模型合成并秒播留存。
+            {characters.length > 0 ? (
+              <>
+                每一张便签都可以用{" "}
+                {characters.map((character, index) => (
+                  <Fragment key={character.id}>
+                    {index > 0
+                      ? index === characters.length - 1
+                        ? " 或 "
+                        : "、"
+                      : null}
+                    <strong>{character.label}</strong>
+                  </Fragment>
+                ))}{" "}
+                本地模型合成并秒播留存。
+              </>
+            ) : (
+              "每一张便签都可以用本地模型合成并秒播留存。"
+            )}
           </p>
         </div>
 
@@ -47,8 +66,9 @@ export function FilterPanel({
           </span>
           {activeJob ? (
             <span className="vc-filter-panel__stat-chip">
-              ⏳ 标签 #{activeJob} 合成中 ({status?.queue.active_elapsed_sec ?? 0}
-              s){pendingCount ? ` · 队列 +${pendingCount}` : ""}
+              ⏳ 标签 #{activeJob} 合成中 (
+              {status?.queue.active_elapsed_sec ?? 0}s)
+              {pendingCount ? ` · 队列 +${pendingCount}` : ""}
             </span>
           ) : (
             <span className="vc-filter-panel__stat-chip">
@@ -67,21 +87,17 @@ export function FilterPanel({
           >
             全部角色
           </Button>
-          <Button
-            variant="pill"
-            active={voice === "dny"}
-            onClick={() => onVoiceChange("dny")}
-          >
-            dny · 中文
-          </Button>
-          <Button
-            variant="pill"
-            accent="yukino"
-            active={voice === "yukino"}
-            onClick={() => onVoiceChange("yukino")}
-          >
-            雪乃 · 日文
-          </Button>
+          {characters.map((character) => (
+            <Button
+              key={character.id}
+              variant="pill"
+              accent={character.accent}
+              active={voice === character.id}
+              onClick={() => onVoiceChange(character.id)}
+            >
+              {character.label}
+            </Button>
+          ))}
           {categories.map((cat) => (
             <Button
               key={cat}

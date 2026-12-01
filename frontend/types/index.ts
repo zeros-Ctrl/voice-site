@@ -1,12 +1,30 @@
-export type AccentType = "dny" | "yukino";
+export type AccentPalette = "sky" | "violet" | "emerald" | "rose" | "amber";
+
+export type AccentType = AccentPalette | (string & {});
 
 export type TagStatus = "ready" | "queued" | "synthesizing" | "failed";
+
+export interface CharacterMeta {
+  id: string;
+  label: string;
+  accent: AccentType;
+}
+
+export interface ModelGroupMeta {
+  id: string;
+  label: string;
+  default_preset_id: string;
+}
 
 export interface VoicePreset {
   id: string;
   name: string;
   short_name: string;
   badge: string;
+  character: string;
+  character_label: string;
+  model_group: string;
+  model_group_label: string;
   accent: AccentType;
   description: string;
   default_text_lang: string;
@@ -26,11 +44,15 @@ export interface VoiceTag {
   audio_file: string;
   audio_duration: number;
   synth_seconds: number;
+  synth_version?: number;
   created_at: number;
   updated_at: number;
   preset_name: string;
   preset_short: string;
   preset_badge: string;
+  character?: string;
+  character_label?: string;
+  model_group?: string;
   accent: AccentType;
   audio_url: string;
   live_elapsed_sec?: number;
@@ -65,6 +87,8 @@ export interface TagListResponse {
 
 export interface PresetsResponse {
   presets: VoicePreset[];
+  characters: CharacterMeta[];
+  model_groups: ModelGroupMeta[];
 }
 
 export interface AuthStateResponse {

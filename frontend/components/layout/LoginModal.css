@@ -32,7 +32,7 @@
 }
 
 .vc-login-modal__field input:focus {
-  border-color: var(--accent-dny);
+  border-color: var(--vc-focus-accent);
   box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.18);
 }
 

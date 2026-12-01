@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { Fragment, useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { useAuth } from "@/hooks/useAuth";
+import { usePresets } from "@/hooks/usePresets";
 import { useToast } from "@/hooks/useToast";
 import { createTag, fetchTagById, updateTag } from "@/lib/api";
 import type { VoiceTag } from "@/types";
@@ -17,13 +18,14 @@ export interface ComposeFormProps {
 
 export function ComposeForm({ editId = null }: ComposeFormProps) {
   const router = useRouter();
-  const { authenticated, authReady, presets, openLoginModal } = useAuth();
+  const { authenticated, authReady, openLoginModal } = useAuth();
+  const { presets, modelGroups, defaultPresetId, getPresetById } = usePresets();
   const { toast } = useToast();
 
   const [editing, setEditing] = useState<VoiceTag | null>(null);
   const [loadingTag, setLoadingTag] = useState(Boolean(editId));
 
-  const [selectedPreset, setSelectedPreset] = useState("dny_normal");
+  const [selectedPreset, setSelectedPreset] = useState("");
   const [title, setTitle] = useState("");
   const [category, setCategory] = useState("日常");
   const [text, setText] = useState("");
@@ -43,13 +45,13 @@ export function ComposeForm({ editId = null }: ComposeFormProps) {
       return;
     }
 
-    let cancelled = false;
+    const controller = new AbortController();
     setLoadingTag(true);
-    fetchTagById(editId)
+    fetchTagById(editId, { signal: controller.signal })
       .then((tag) => {
-        if (cancelled) return;
+        if (controller.signal.aborted) return;
         setEditing(tag);
-        setSelectedPreset(tag.voice_preset || "dny_normal");
+        setSelectedPreset(tag.voice_preset || defaultPresetId);
         setTitle(tag.title || "");
         setCategory(tag.category || "日常");
         setText(tag.text || "");
@@ -57,28 +59,28 @@ export function ComposeForm({ editId = null }: ComposeFormProps) {
         setSpeedFactor(Number(tag.speed_factor || 1.0));
       })
       .catch((err) => {
-        if (cancelled) return;
+        if (controller.signal.aborted) return;
         toast(err instanceof Error ? err.message : "加载标签失败");
         router.push("/wall");
       })
       .finally(() => {
-        if (!cancelled) setLoadingTag(false);
+        if (!controller.signal.aborted) setLoadingTag(false);
       });
 
     return () => {
-      cancelled = true;
+      controller.abort();
     };
-  }, [editId, authenticated, router, toast]);
+  }, [editId, authenticated, defaultPresetId, router, toast]);
 
   useEffect(() => {
     if (editId || presets.length === 0) return;
-    const match = presets.find((p) => p.id === selectedPreset);
+    const match = selectedPreset ? getPresetById(selectedPreset) : undefined;
     if (!match) {
       const first = presets[0];
       setSelectedPreset(first.id);
       setTextLang(first.default_text_lang || "zh");
     }
-  }, [editId, presets, selectedPreset]);
+  }, [editId, presets, selectedPreset, getPresetById]);
 
   if (!authReady) {
     return (
@@ -116,7 +118,7 @@ export function ComposeForm({ editId = null }: ComposeFormProps) {
 
   const handleSelectPreset = (presetId: string) => {
     setSelectedPreset(presetId);
-    const preset = presets.find((p) => p.id === presetId);
+    const preset = getPresetById(presetId);
     if (preset) {
       setTextLang(preset.default_text_lang);
     }
@@ -124,13 +126,19 @@ export function ComposeForm({ editId = null }: ComposeFormProps) {
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    const resolvedPreset = selectedPreset || defaultPresetId;
+    if (!resolvedPreset) {
+      setError("尚未加载可用语音预设，请稍后重试");
+      return;
+    }
+
     setError("");
     setSubmitting(true);
 
     const payload = {
       title: title.trim(),
       text: text.trim(),
-      voice_preset: selectedPreset,
+      voice_preset: resolvedPreset,
       text_lang: textLang,
       speed_factor: speedFactor,
       category: category.trim() || "日常",
@@ -165,9 +173,24 @@ export function ComposeForm({ editId = null }: ComposeFormProps) {
         {editing ? "编辑文字标签" : "贴一张新语音标签"}
       </h2>
       <p className="vc-muted vc-compose__subtitle">
-        请手动选择使用 <strong>dny（中文 v2Pro）</strong> 或{" "}
-        <strong>雪乃（日文 v1）</strong>
-        ，提交后香橙派会自动在后台合成并缓存音频。
+        {modelGroups.length > 0 ? (
+          <>
+            请手动选择使用{" "}
+            {modelGroups.map((group, index) => (
+              <Fragment key={group.id}>
+                {index > 0
+                  ? index === modelGroups.length - 1
+                    ? " 或 "
+                    : "、"
+                  : null}
+                <strong>{group.label}</strong>
+              </Fragment>
+            ))}
+            ，提交后香橙派会自动在后台合成并缓存音频。
+          </>
+        ) : (
+          "请手动选择语音模型与语气，提交后香橙派会自动在后台合成并缓存音频。"
+        )}
       </p>
 
       <form className="vc-compose__form" onSubmit={handleSubmit}>
@@ -176,10 +199,8 @@ export function ComposeForm({ editId = null }: ComposeFormProps) {
           <div className="vc-compose__preset-grid">
             {presets.map((preset) => {
               const isSelected = preset.id === selectedPreset;
-              const isYukino = preset.accent === "yukino";
               const cardClasses = [
                 "vc-compose__preset-card",
-                isYukino ? "vc-compose__preset-card--yukino" : "",
                 isSelected ? "vc-compose__preset-card--selected" : "",
               ]
                 .filter(Boolean)
@@ -190,9 +211,10 @@ export function ComposeForm({ editId = null }: ComposeFormProps) {
                   key={preset.id}
                   type="button"
                   className={cardClasses}
+                  data-accent={preset.accent}
                   onClick={() => handleSelectPreset(preset.id)}
                 >
-                  <Badge type={isYukino ? "accent-yukino" : "accent-dny"}>
+                  <Badge type="accent" accent={preset.accent}>
                     {preset.badge}
                   </Badge>
                   <strong>{preset.name}</strong>
@@ -211,7 +233,7 @@ export function ComposeForm({ editId = null }: ComposeFormProps) {
               maxLength={80}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="例如：晚安留言 / 雪乃早安"
+              placeholder="例如：晚安留言 / 早安问候"
             />
           </label>
 

@@ -18,16 +18,8 @@
   left: 0;
   right: 0;
   height: 3px;
-  background: linear-gradient(90deg, var(--accent-dny), var(--accent-dny-2));
+  background: linear-gradient(90deg, var(--vc-accent-1), var(--vc-accent-2));
   opacity: 0.85;
-}
-
-.vc-tag-card--yukino::before {
-  background: linear-gradient(
-    90deg,
-    var(--accent-yukino),
-    var(--accent-yukino-2)
-  );
 }
 
 .vc-tag-card:hover {
