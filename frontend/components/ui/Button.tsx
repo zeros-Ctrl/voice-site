@@ -52,7 +52,6 @@ export function Button(props: ButtonProps) {
     size === "sm" ? "vc-btn--sm" : "",
     danger ? "vc-btn--danger" : "",
     active ? "vc-btn--active" : "",
-    accent === "yukino" ? "vc-btn--yukino" : "",
     className,
   ]
     .filter(Boolean)
@@ -81,6 +80,7 @@ export function Button(props: ButtonProps) {
           href={href}
           download={download}
           className={classes}
+          data-accent={accent}
           {...anchorRest}
         >
           {children}
@@ -89,7 +89,12 @@ export function Button(props: ButtonProps) {
     }
 
     return (
-      <Link href={href} className={classes} {...anchorRest}>
+      <Link
+        href={href}
+        className={classes}
+        data-accent={accent}
+        {...anchorRest}
+      >
         {children}
       </Link>
     );
@@ -108,7 +113,12 @@ export function Button(props: ButtonProps) {
   } = props;
 
   return (
-    <button type={type} className={classes} {...buttonRest}>
+    <button
+      type={type}
+      className={classes}
+      data-accent={accent}
+      {...buttonRest}
+    >
       {children}
     </button>
   );

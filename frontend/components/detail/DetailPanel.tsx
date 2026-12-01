@@ -1,10 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
-import { Modal } from "@/components/ui/Modal";
+import { ConfirmModal } from "@/components/ui/ConfirmModal";
 import { PlayButton } from "@/components/ui/PlayButton";
 import { useAudioPlayer } from "@/hooks/useAudioPlayer";
 import { useAuth } from "@/hooks/useAuth";
@@ -34,22 +34,50 @@ export function DetailPanel({ tagId }: DetailPanelProps) {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
+  const activeAbortRef = useRef<AbortController | null>(null);
+  const requestSeqRef = useRef(0);
+
   const loadTag = useCallback(
     async (silent = false) => {
+      activeAbortRef.current?.abort();
+      const controller = new AbortController();
+      activeAbortRef.current = controller;
+      const seq = ++requestSeqRef.current;
+
       if (!silent) {
+        setTag(null);
+        setDeleteOpen(false);
         setLoading(true);
         setError("");
       }
       try {
-        const data = await fetchTagById(tagId);
+        const data = await fetchTagById(tagId, { signal: controller.signal });
+        if (
+          controller.signal.aborted ||
+          seq !== requestSeqRef.current ||
+          data.id !== tagId
+        ) {
+          return;
+        }
         setTag(data);
       } catch (err) {
+        if (
+          controller.signal.aborted ||
+          seq !== requestSeqRef.current ||
+          (err instanceof Error && err.name === "AbortError")
+        ) {
+          return;
+        }
         if (!silent) {
           setTag(null);
           setError(err instanceof Error ? err.message : "标签不存在");
         }
       } finally {
-        if (!silent) {
+        if (
+          !silent &&
+          !controller.signal.aborted &&
+          seq === requestSeqRef.current
+        ) {
           setLoading(false);
         }
       }
@@ -59,17 +87,38 @@ export function DetailPanel({ tagId }: DetailPanelProps) {
 
   useEffect(() => {
     void loadTag(false);
+    return () => {
+      activeAbortRef.current?.abort();
+    };
   }, [loadTag]);
 
   const isWorking =
-    tag?.status === "queued" || tag?.status === "synthesizing";
+    tag?.id === tagId &&
+    (tag.status === "queued" || tag.status === "synthesizing");
 
+  // Serial polling: schedule the next poll only after the current request settles.
   useEffect(() => {
     if (!isWorking) return;
-    const timer = window.setInterval(() => {
-      void loadTag(true);
-    }, 2500);
-    return () => window.clearInterval(timer);
+    let cancelled = false;
+    let timerId: number | null = null;
+
+    const scheduleNext = () => {
+      if (cancelled) return;
+      timerId = window.setTimeout(async () => {
+        if (cancelled) return;
+        await loadTag(true);
+        scheduleNext();
+      }, 2500);
+    };
+
+    scheduleNext();
+
+    return () => {
+      cancelled = true;
+      if (timerId !== null) {
+        window.clearTimeout(timerId);
+      }
+    };
   }, [isWorking, loadTag]);
 
   const handleCopyLink = async () => {
@@ -82,9 +131,9 @@ export function DetailPanel({ tagId }: DetailPanelProps) {
   };
 
   const handleResynthesize = async () => {
-    if (!tag) return;
+    if (!tag || tag.id !== tagId) return;
     try {
-      await resynthesizeTag(tag.id);
+      await resynthesizeTag(tagId);
       toast("已加入重新合成队列");
       void loadTag(true);
     } catch (err) {
@@ -93,11 +142,11 @@ export function DetailPanel({ tagId }: DetailPanelProps) {
   };
 
   const handleConfirmDelete = async () => {
-    if (!tag) return;
+    if (!tag || tag.id !== tagId) return;
     setDeleting(true);
     try {
-      await deleteTag(tag.id);
-      if (playingTagId === tag.id) {
+      await deleteTag(tagId);
+      if (playingTagId === tagId) {
         closePlayer();
       }
       setDeleteOpen(false);
@@ -118,7 +167,7 @@ export function DetailPanel({ tagId }: DetailPanelProps) {
     );
   }
 
-  if (error || !tag) {
+  if (error || !tag || tag.id !== tagId) {
     return (
       <section className="vc-stage-card vc-glass">
         <h2>找不到该语音标签 (#{tagId})</h2>
@@ -130,7 +179,6 @@ export function DetailPanel({ tagId }: DetailPanelProps) {
     );
   }
 
-  const accentType = tag.accent === "yukino" ? "accent-yukino" : "accent-dny";
   const playing = isTagPlaying(tag.id);
 
   return (
@@ -141,7 +189,9 @@ export function DetailPanel({ tagId }: DetailPanelProps) {
             ← 返回标签墙
           </Button>
           <div className="vc-detail__badges">
-            <Badge type={accentType}>{tag.preset_name}</Badge>
+            <Badge type="accent" accent={tag.accent}>
+              {tag.preset_name}
+            </Badge>
             <Badge type="cat"># {tag.category}</Badge>
             <Badge type={tag.status}>{statusLabel(tag.status)}</Badge>
           </div>
@@ -245,34 +295,17 @@ export function DetailPanel({ tagId }: DetailPanelProps) {
         </div>
       </section>
 
-      <Modal
+      <ConfirmModal
         open={deleteOpen}
         title="确认删除标签"
-        onClose={() => !deleting && setDeleteOpen(false)}
-        actions={
-          <>
-            <Button
-              variant="ghost"
-              disabled={deleting}
-              onClick={() => setDeleteOpen(false)}
-            >
-              取消
-            </Button>
-            <Button
-              variant="ghost"
-              danger
-              disabled={deleting}
-              onClick={handleConfirmDelete}
-            >
-              {deleting ? "删除中…" : "确认删除"}
-            </Button>
-          </>
-        }
-      >
-        <p className="vc-muted vc-detail__confirm-text">
-          确定删除标签「{tag.title}」吗？删除后对应的缓存音频文件也将一并移除。
-        </p>
-      </Modal>
+        message={`确定删除标签「${tag.title}」吗？删除后对应的缓存音频文件也将一并移除。`}
+        confirmLabel="确认删除"
+        pendingLabel="删除中…"
+        danger
+        loading={deleting}
+        onCancel={() => setDeleteOpen(false)}
+        onConfirm={handleConfirmDelete}
+      />
     </>
   );
 }

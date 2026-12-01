@@ -11,17 +11,27 @@ import type {
   WarmupResponse,
 } from "@/types";
 
+export interface ApiRequestOptions {
+  signal?: AbortSignal;
+}
+
 const rawApiBase = process.env.NEXT_PUBLIC_API_BASE;
 
-export const API_BASE = (
-  rawApiBase !== undefined ? rawApiBase : "http://127.0.0.1:8000"
-).replace(/\/+$/, "");
+// Empty or unset NEXT_PUBLIC_API_BASE resolves to relative `/api/...` for same-origin deployment.
+export const API_BASE = (rawApiBase ?? "").trim().replace(/\/+$/, "");
 
 export function resolveApiUrl(path: string): string {
   if (!path) return "";
   if (/^https?:\/\//i.test(path)) return path;
   const normalized = path.startsWith("/") ? path : `/${path}`;
   return `${API_BASE}${normalized}`;
+}
+
+function isAbortError(err: unknown): boolean {
+  return (
+    (err instanceof DOMException && err.name === "AbortError") ||
+    (err instanceof Error && err.name === "AbortError")
+  );
 }
 
 export async function apiRequest<T>(
@@ -41,7 +51,10 @@ export async function apiRequest<T>(
       ...init,
       headers,
     });
-  } catch {
+  } catch (err) {
+    if (isAbortError(err) || init.signal?.aborted) {
+      throw err;
+    }
     throw new Error(
       `无法连接到后端服务 (${url})，请确认 FastAPI 已启动并检查 NEXT_PUBLIC_API_BASE 与 CORS 配置`
     );
@@ -54,85 +67,135 @@ export async function apiRequest<T>(
   return data as T;
 }
 
-export function fetchAuthMe(): Promise<AuthStateResponse> {
-  return apiRequest<AuthStateResponse>("/api/auth/me");
+export function fetchAuthMe(
+  options?: ApiRequestOptions
+): Promise<AuthStateResponse> {
+  return apiRequest<AuthStateResponse>("/api/auth/me", {
+    signal: options?.signal,
+  });
 }
 
-export function loginAdmin(password: string): Promise<AuthStateResponse> {
+export function loginAdmin(
+  password: string,
+  options?: ApiRequestOptions
+): Promise<AuthStateResponse> {
   return apiRequest<AuthStateResponse>("/api/auth/login", {
     method: "POST",
     body: JSON.stringify({ password }),
+    signal: options?.signal,
   });
 }
 
-export function logoutAdmin(): Promise<AuthStateResponse> {
+export function logoutAdmin(
+  options?: ApiRequestOptions
+): Promise<AuthStateResponse> {
   return apiRequest<AuthStateResponse>("/api/auth/logout", {
     method: "POST",
+    signal: options?.signal,
   });
 }
 
-export function fetchPresets(): Promise<PresetsResponse> {
-  return apiRequest<PresetsResponse>("/api/presets");
+export function fetchPresets(
+  options?: ApiRequestOptions
+): Promise<PresetsResponse> {
+  return apiRequest<PresetsResponse>("/api/presets", {
+    signal: options?.signal,
+  });
 }
 
-export function fetchStatus(): Promise<SystemStatus> {
-  return apiRequest<SystemStatus>("/api/status");
+export function fetchStatus(
+  options?: ApiRequestOptions
+): Promise<SystemStatus> {
+  return apiRequest<SystemStatus>("/api/status", {
+    signal: options?.signal,
+  });
 }
 
-export function fetchTags(params?: {
-  voice?: string;
-  category?: string;
-  q?: string;
-}): Promise<TagListResponse> {
+export function fetchTags(
+  params?: {
+    voice?: string;
+    category?: string;
+    q?: string;
+  },
+  options?: ApiRequestOptions
+): Promise<TagListResponse> {
   const query = new URLSearchParams();
   query.set("voice", params?.voice ?? "");
   query.set("category", params?.category ?? "");
   query.set("q", params?.q ?? "");
-  return apiRequest<TagListResponse>(`/api/tags?${query.toString()}`);
+  return apiRequest<TagListResponse>(`/api/tags?${query.toString()}`, {
+    signal: options?.signal,
+  });
 }
 
-export function fetchTagById(id: number): Promise<VoiceTag> {
-  return apiRequest<VoiceTag>(`/api/tags/${id}`);
+export function fetchTagById(
+  id: number,
+  options?: ApiRequestOptions
+): Promise<VoiceTag> {
+  return apiRequest<VoiceTag>(`/api/tags/${id}`, {
+    signal: options?.signal,
+  });
 }
 
-export function createTag(payload: TagCreatePayload): Promise<VoiceTag> {
+export function createTag(
+  payload: TagCreatePayload,
+  options?: ApiRequestOptions
+): Promise<VoiceTag> {
   return apiRequest<VoiceTag>("/api/tags", {
     method: "POST",
     body: JSON.stringify(payload),
+    signal: options?.signal,
   });
 }
 
 export function updateTag(
   id: number,
-  payload: TagUpdatePayload
+  payload: TagUpdatePayload,
+  options?: ApiRequestOptions
 ): Promise<VoiceTag> {
   return apiRequest<VoiceTag>(`/api/tags/${id}`, {
     method: "PUT",
     body: JSON.stringify(payload),
+    signal: options?.signal,
   });
 }
 
-export function resynthesizeTag(id: number): Promise<VoiceTag> {
+export function resynthesizeTag(
+  id: number,
+  options?: ApiRequestOptions
+): Promise<VoiceTag> {
   return apiRequest<VoiceTag>(`/api/tags/${id}/resynthesize`, {
     method: "POST",
+    signal: options?.signal,
   });
 }
 
-export function deleteTag(id: number): Promise<DeleteTagResponse> {
+export function deleteTag(
+  id: number,
+  options?: ApiRequestOptions
+): Promise<DeleteTagResponse> {
   return apiRequest<DeleteTagResponse>(`/api/tags/${id}`, {
     method: "DELETE",
+    signal: options?.signal,
   });
 }
 
-export function warmupModel(presetId: string): Promise<WarmupResponse> {
+export function warmupModel(
+  presetId: string,
+  options?: ApiRequestOptions
+): Promise<WarmupResponse> {
   return apiRequest<WarmupResponse>("/api/admin/warmup", {
     method: "POST",
     body: JSON.stringify({ preset_id: presetId }),
+    signal: options?.signal,
   });
 }
 
-export function unloadModels(): Promise<UnloadResponse> {
+export function unloadModels(
+  options?: ApiRequestOptions
+): Promise<UnloadResponse> {
   return apiRequest<UnloadResponse>("/api/admin/unload", {
     method: "POST",
+    signal: options?.signal,
   });
 }

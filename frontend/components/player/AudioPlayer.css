@@ -59,7 +59,7 @@
 
 .vc-player-bar__progress-row input[type="range"] {
   flex: 1;
-  accent-color: var(--accent-dny);
+  accent-color: var(--vc-focus-accent);
   cursor: pointer;
 }
 

@@ -14,7 +14,7 @@ export interface PlayButtonProps {
 }
 
 export function PlayButton({
-  accent = "dny",
+  accent = "sky",
   isPlaying,
   disabled = false,
   playLabel = "朗读播放",
@@ -23,18 +23,13 @@ export function PlayButton({
   onClick,
   className = "",
 }: PlayButtonProps) {
-  const classes = [
-    "vc-play-btn",
-    accent === "yukino" ? "vc-play-btn--yukino" : "",
-    className,
-  ]
-    .filter(Boolean)
-    .join(" ");
+  const classes = ["vc-play-btn", className].filter(Boolean).join(" ");
 
   return (
     <button
       type="button"
       className={classes}
+      data-accent={accent}
       disabled={disabled}
       onClick={onClick}
     >

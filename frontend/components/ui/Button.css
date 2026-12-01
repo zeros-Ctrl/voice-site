@@ -87,11 +87,6 @@
 .vc-btn--pill.vc-btn--active {
   color: #fff;
   font-weight: 600;
-  border-color: rgba(125, 211, 252, 0.7);
-  background: rgba(56, 189, 248, 0.28);
-}
-
-.vc-btn--pill.vc-btn--active.vc-btn--yukino {
-  border-color: rgba(216, 180, 254, 0.7);
-  background: rgba(192, 132, 252, 0.28);
+  border-color: var(--vc-accent-pill-border);
+  background: var(--vc-accent-pill-bg);
 }

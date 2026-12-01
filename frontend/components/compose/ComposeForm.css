@@ -71,7 +71,7 @@
 .vc-compose__field input:focus,
 .vc-compose__field textarea:focus,
 .vc-compose__field select:focus {
-  border-color: var(--accent-dny);
+  border-color: var(--vc-focus-accent);
   box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.18);
 }
 
@@ -99,15 +99,9 @@
 }
 
 .vc-compose__preset-card--selected {
-  border-color: var(--accent-dny);
-  background: rgba(56, 189, 248, 0.2);
-  box-shadow: 0 0 22px rgba(56, 189, 248, 0.22);
-}
-
-.vc-compose__preset-card--selected.vc-compose__preset-card--yukino {
-  border-color: var(--accent-yukino);
-  background: rgba(192, 132, 252, 0.22);
-  box-shadow: 0 0 22px rgba(192, 132, 252, 0.24);
+  border-color: var(--vc-accent-1);
+  background: var(--vc-accent-bg);
+  box-shadow: 0 0 22px var(--vc-accent-glow);
 }
 
 .vc-compose__preset-card strong {
@@ -151,7 +145,7 @@
 
 .vc-compose__speed-range {
   margin-top: 10px;
-  accent-color: var(--accent-dny);
+  accent-color: var(--vc-focus-accent);
 }
 
 .vc-compose__actions {

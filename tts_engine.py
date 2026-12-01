@@ -4,13 +4,15 @@ import sys
 import threading
 import time
 from pathlib import Path
-from typing import Dict, Any, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 import soundfile as sf
 import torch
 
-SITE_ROOT = Path("/home/orangepi/voice-site")
+from src.config import SITE_ROOT
+from src.presets import VOICE_PRESETS, get_preset
+
 GSV_ROOT = SITE_ROOT / "GPT-SoVITS"
 
 # Cap CPU threads (default 2) to prevent Orange Pi 5 peak power brownout on standard 5V USB-C supplies.
@@ -23,73 +25,6 @@ try:
     torch.set_num_interop_threads(1)
 except RuntimeError:
     pass
-
-VOICE_PRESETS: Dict[str, Dict[str, Any]] = {
-    "dny_normal": {
-        "id": "dny_normal",
-        "name": "dny · 中文标准",
-        "short_name": "dny 中文",
-        "badge": "中文 · v2Pro",
-        "accent": "dny",
-        "description": "新训练 v2Pro 中文女声（清晰日常对话风）",
-        "model_group": "dny_v2pro",
-        "version": "v2Pro",
-        "gpt_path": "GPT_weights_v2Pro/dny-e15.ckpt",
-        "sovits_path": "SoVITS_weights_v2Pro/dny_e8_s216.pth",
-        "ref_audio_path": "ref_audio_dny/dny_0148_0022426240_0022584000.wav",
-        "prompt_text": "不过连我的力量都想借过去用，未免也太危险了。",
-        "prompt_lang": "zh",
-        "default_text_lang": "zh",
-    },
-    "dny_gentle": {
-        "id": "dny_gentle",
-        "name": "dny · 中文温柔",
-        "short_name": "dny 温柔",
-        "badge": "中文 · v2Pro",
-        "accent": "dny",
-        "description": "新训练 v2Pro 中文女声（轻柔舒缓语调）",
-        "model_group": "dny_v2pro",
-        "version": "v2Pro",
-        "gpt_path": "GPT_weights_v2Pro/dny-e15.ckpt",
-        "sovits_path": "SoVITS_weights_v2Pro/dny_e8_s216.pth",
-        "ref_audio_path": "ref_audio_dny/dny_0001_0000117440_0000252480.wav",
-        "prompt_text": "漂亮的礼物盒本身，也很有价值吧。",
-        "prompt_lang": "zh",
-        "default_text_lang": "zh",
-    },
-    "yukino_strong": {
-        "id": "yukino_strong",
-        "name": "雪乃 Yukino · 日文清晰",
-        "short_name": "雪乃 日文",
-        "badge": "日文 · v1",
-        "accent": "yukino",
-        "description": "雪之下雪乃 v1 声线（Strong 清晰干练）",
-        "model_group": "yukino_v1",
-        "version": "v1",
-        "gpt_path": "GPT_weights/Yukino_Strong-e25.ckpt",
-        "sovits_path": "SoVITS_weights/Yukino_Strong.pth",
-        "ref_audio_path": "ref_audio/003.一緒に過ごす時間が居心地いいって思えて　嬉しかった.wav",
-        "prompt_text": "一緒に過ごす時間が居心地いいって思えて　嬉しかった",
-        "prompt_lang": "ja",
-        "default_text_lang": "ja",
-    },
-    "yukino_weak": {
-        "id": "yukino_weak",
-        "name": "雪乃 Yukino · 日文轻柔",
-        "short_name": "雪乃 轻柔",
-        "badge": "日文 · v1",
-        "accent": "yukino",
-        "description": "雪之下雪乃 v1 声线（Weak 柔和低语）",
-        "model_group": "yukino_v1",
-        "version": "v1",
-        "gpt_path": "GPT_weights/Yukino_Weak-e25.ckpt",
-        "sovits_path": "SoVITS_weights/Yukino_Weak_01.pth",
-        "ref_audio_path": "ref_audio/003.一緒に過ごす時間が居心地いいって思えて　嬉しかった.wav",
-        "prompt_text": "一緒に過ごす時間が居心地いいって思えて　嬉しかった",
-        "prompt_lang": "ja",
-        "default_text_lang": "ja",
-    },
-}
 
 
 class DualModelTTSEngine:
@@ -112,10 +47,10 @@ class DualModelTTSEngine:
         os.environ.setdefault("G2PW", "0")
         self._initialized_sys = True
 
-    def get_loaded_groups(self):
+    def get_loaded_groups(self) -> List[str]:
         return list(self._pipelines.keys())
 
-    def unload_all(self):
+    def unload_all(self) -> None:
         with self._lock:
             self._pipelines.clear()
             self._active_weights.clear()
@@ -157,11 +92,12 @@ class DualModelTTSEngine:
         return tts
 
     def warmup(self, preset_id: str) -> float:
-        if preset_id not in VOICE_PRESETS:
+        preset = get_preset(preset_id)
+        if preset is None:
             raise ValueError(f"Unknown preset: {preset_id}")
         with self._lock:
             t0 = time.time()
-            self._get_pipeline(VOICE_PRESETS[preset_id])
+            self._get_pipeline(preset)
             return round(time.time() - t0, 2)
 
     def synthesize_to_file(
@@ -172,9 +108,9 @@ class DualModelTTSEngine:
         text_lang: Optional[str] = None,
         speed_factor: float = 1.0,
     ) -> Tuple[float, float]:
-        if preset_id not in VOICE_PRESETS:
+        preset = get_preset(preset_id)
+        if preset is None:
             raise ValueError(f"Unknown preset: {preset_id}")
-        preset = VOICE_PRESETS[preset_id]
         lang = text_lang or preset["default_text_lang"]
         speed = max(0.6, min(1.6, float(speed_factor)))
 
@@ -214,3 +150,6 @@ class DualModelTTSEngine:
             elapsed = round(time.time() - t0, 2)
             duration = round(len(audio) / float(sr), 2)
             return duration, elapsed
+
+
+__all__ = ["SITE_ROOT", "GSV_ROOT", "VOICE_PRESETS", "DualModelTTSEngine"]

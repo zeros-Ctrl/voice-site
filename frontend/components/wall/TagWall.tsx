@@ -25,6 +25,8 @@ export function TagWall() {
   const [error, setError] = useState("");
 
   const searchTimerRef = useRef<number | null>(null);
+  const activeAbortRef = useRef<AbortController | null>(null);
+  const requestSeqRef = useRef(0);
 
   useEffect(() => {
     setSearchInput(q);
@@ -32,25 +34,44 @@ export function TagWall() {
 
   const loadWall = useCallback(
     async (silent = false) => {
+      activeAbortRef.current?.abort();
+      const controller = new AbortController();
+      activeAbortRef.current = controller;
+      const seq = ++requestSeqRef.current;
+
       if (!silent) {
         setLoading(true);
         setError("");
       }
       try {
         const [listData, st] = await Promise.all([
-          fetchTags({ voice, category, q }),
-          fetchStatus(),
+          fetchTags({ voice, category, q }, { signal: controller.signal }),
+          fetchStatus({ signal: controller.signal }),
         ]);
+        if (controller.signal.aborted || seq !== requestSeqRef.current) {
+          return;
+        }
         setTags(listData.tags || []);
         setCategories(listData.categories || []);
         setStatus(st);
         setAuthenticated(Boolean(st.authenticated));
       } catch (err) {
+        if (
+          controller.signal.aborted ||
+          seq !== requestSeqRef.current ||
+          (err instanceof Error && err.name === "AbortError")
+        ) {
+          return;
+        }
         if (!silent) {
           setError(err instanceof Error ? err.message : "加载标签墙失败");
         }
       } finally {
-        if (!silent) {
+        if (
+          !silent &&
+          !controller.signal.aborted &&
+          seq === requestSeqRef.current
+        ) {
           setLoading(false);
         }
       }
@@ -60,18 +81,38 @@ export function TagWall() {
 
   useEffect(() => {
     void loadWall(false);
+    return () => {
+      activeAbortRef.current?.abort();
+    };
   }, [loadWall]);
 
   const hasPending = tags.some(
     (t) => t.status === "queued" || t.status === "synthesizing"
   );
 
+  // Serial polling: wait for each in-flight poll to finish before scheduling the next tick.
   useEffect(() => {
     if (!hasPending) return;
-    const timer = window.setInterval(() => {
-      void loadWall(true);
-    }, 3000);
-    return () => window.clearInterval(timer);
+    let cancelled = false;
+    let timerId: number | null = null;
+
+    const scheduleNext = () => {
+      if (cancelled) return;
+      timerId = window.setTimeout(async () => {
+        if (cancelled) return;
+        await loadWall(true);
+        scheduleNext();
+      }, 3000);
+    };
+
+    scheduleNext();
+
+    return () => {
+      cancelled = true;
+      if (timerId !== null) {
+        window.clearTimeout(timerId);
+      }
+    };
   }, [hasPending, loadWall]);
 
   useEffect(() => {

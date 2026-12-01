@@ -1,0 +1,28 @@
+.vc-admin-telemetry {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 14px;
+  margin-bottom: 20px;
+}
+
+.vc-admin-telemetry__card {
+  padding: 18px;
+  border-radius: var(--radius-lg);
+}
+
+.vc-admin-telemetry__card small {
+  display: block;
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-bottom: 6px;
+}
+
+.vc-admin-telemetry__num {
+  font-size: 24px;
+  font-weight: 700;
+  color: #fff;
+}
+
+.vc-admin-telemetry__num--device {
+  font-size: 18px;
+}

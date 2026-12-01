@@ -3,6 +3,7 @@
 @import "../components/ui/Badge.css";
 @import "../components/ui/PlayButton.css";
 @import "../components/ui/Modal.css";
+@import "../components/ui/ConfirmModal.css";
 @import "../components/ui/Toast.css";
 
 @import "../components/layout/AppShell.css";
@@ -16,23 +17,22 @@
 @import "../components/detail/DetailPanel.css";
 @import "../components/compose/ComposeForm.css";
 @import "../components/admin/AdminDashboard.css";
+@import "../components/admin/AdminTelemetry.css";
+@import "../components/admin/AdminModelControl.css";
+@import "../components/admin/AdminTagTable.css";
 
-/* Global Design Tokens, Reset, Wallpaper & Shared Primitives */
+/* Global Design Tokens, Semantic Accent Palettes, Reset & Shared Primitives */
 @layer base {
   :root {
     --bg-deep: #07133a;
     --glass-bg: rgba(10, 24, 68, 0.56);
     --glass-bg-strong: rgba(8, 19, 56, 0.74);
-    --glass-bg-soft: rgba(14, 34, 92, 0.40);
+    --glass-bg-soft: rgba(14, 34, 92, 0.4);
     --glass-border: rgba(186, 230, 253, 0.22);
     --glass-border-hover: rgba(186, 230, 253, 0.48);
     --text-main: #f0f7ff;
     --text-sub: rgba(219, 238, 255, 0.76);
     --text-muted: rgba(186, 218, 252, 0.58);
-    --accent-dny: #38bdf8;
-    --accent-dny-2: #6366f1;
-    --accent-yukino: #c084fc;
-    --accent-yukino-2: #60a5fa;
     --ok: #34d399;
     --warn: #fbbf24;
     --danger: #fb7185;
@@ -41,6 +41,91 @@
     --radius-md: 12px;
     --shadow-glass: 0 18px 46px rgba(3, 10, 34, 0.45),
       inset 0 1px 0 rgba(255, 255, 255, 0.14);
+
+    /* Default semantic focus & accent tokens (sky palette fallback) */
+    --vc-focus-accent: #38bdf8;
+    --vc-accent-1: #38bdf8;
+    --vc-accent-2: #6366f1;
+    --vc-accent-btn-1: #0ea5e9;
+    --vc-accent-btn-2: #6366f1;
+    --vc-accent-bg: rgba(56, 189, 248, 0.22);
+    --vc-accent-border: rgba(125, 211, 252, 0.36);
+    --vc-accent-text: #e0f2fe;
+    --vc-accent-pill-bg: rgba(56, 189, 248, 0.28);
+    --vc-accent-pill-border: rgba(125, 211, 252, 0.7);
+    --vc-accent-shadow: rgba(14, 165, 233, 0.34);
+    --vc-accent-glow: rgba(56, 189, 248, 0.22);
+  }
+
+  /* Generic character-agnostic semantic accent palettes */
+  [data-accent="sky"] {
+    --vc-accent-1: #38bdf8;
+    --vc-accent-2: #6366f1;
+    --vc-accent-btn-1: #0ea5e9;
+    --vc-accent-btn-2: #6366f1;
+    --vc-accent-bg: rgba(56, 189, 248, 0.22);
+    --vc-accent-border: rgba(125, 211, 252, 0.36);
+    --vc-accent-text: #e0f2fe;
+    --vc-accent-pill-bg: rgba(56, 189, 248, 0.28);
+    --vc-accent-pill-border: rgba(125, 211, 252, 0.7);
+    --vc-accent-shadow: rgba(14, 165, 233, 0.34);
+    --vc-accent-glow: rgba(56, 189, 248, 0.22);
+  }
+
+  [data-accent="violet"] {
+    --vc-accent-1: #c084fc;
+    --vc-accent-2: #60a5fa;
+    --vc-accent-btn-1: #a855f7;
+    --vc-accent-btn-2: #3b82f6;
+    --vc-accent-bg: rgba(192, 132, 252, 0.24);
+    --vc-accent-border: rgba(216, 180, 254, 0.42);
+    --vc-accent-text: #f3e8ff;
+    --vc-accent-pill-bg: rgba(192, 132, 252, 0.28);
+    --vc-accent-pill-border: rgba(216, 180, 254, 0.7);
+    --vc-accent-shadow: rgba(168, 85, 247, 0.34);
+    --vc-accent-glow: rgba(192, 132, 252, 0.24);
+  }
+
+  [data-accent="emerald"] {
+    --vc-accent-1: #34d399;
+    --vc-accent-2: #06b6d4;
+    --vc-accent-btn-1: #10b981;
+    --vc-accent-btn-2: #0891b2;
+    --vc-accent-bg: rgba(52, 211, 153, 0.22);
+    --vc-accent-border: rgba(110, 231, 183, 0.38);
+    --vc-accent-text: #d1fae5;
+    --vc-accent-pill-bg: rgba(52, 211, 153, 0.28);
+    --vc-accent-pill-border: rgba(110, 231, 183, 0.7);
+    --vc-accent-shadow: rgba(16, 185, 129, 0.34);
+    --vc-accent-glow: rgba(52, 211, 153, 0.24);
+  }
+
+  [data-accent="rose"] {
+    --vc-accent-1: #fb7185;
+    --vc-accent-2: #ec4899;
+    --vc-accent-btn-1: #f43f5e;
+    --vc-accent-btn-2: #db2777;
+    --vc-accent-bg: rgba(251, 113, 133, 0.22);
+    --vc-accent-border: rgba(253, 164, 175, 0.4);
+    --vc-accent-text: #ffe4e6;
+    --vc-accent-pill-bg: rgba(251, 113, 133, 0.28);
+    --vc-accent-pill-border: rgba(253, 164, 175, 0.7);
+    --vc-accent-shadow: rgba(244, 63, 94, 0.34);
+    --vc-accent-glow: rgba(251, 113, 133, 0.24);
+  }
+
+  [data-accent="amber"] {
+    --vc-accent-1: #fbbf24;
+    --vc-accent-2: #f97316;
+    --vc-accent-btn-1: #f59e0b;
+    --vc-accent-btn-2: #ea580c;
+    --vc-accent-bg: rgba(251, 191, 36, 0.22);
+    --vc-accent-border: rgba(252, 211, 77, 0.4);
+    --vc-accent-text: #fef3c7;
+    --vc-accent-pill-bg: rgba(251, 191, 36, 0.28);
+    --vc-accent-pill-border: rgba(252, 211, 77, 0.7);
+    --vc-accent-shadow: rgba(245, 158, 11, 0.34);
+    --vc-accent-glow: rgba(251, 191, 36, 0.24);
   }
 
   *,

@@ -89,10 +89,6 @@
   flex-shrink: 0;
 }
 
-.vc-detail__confirm-text {
-  margin: 0 0 18px;
-}
-
 @keyframes vcSpin {
   to {
     transform: rotate(360deg);

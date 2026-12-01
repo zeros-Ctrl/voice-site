@@ -1,16 +1,13 @@
-import type { ReactNode } from "react";
+"use client";
 
-export type BadgeType =
-  | "accent-dny"
-  | "accent-yukino"
-  | "cat"
-  | "ready"
-  | "queued"
-  | "synthesizing"
-  | "failed";
+import type { ReactNode } from "react";
+import type { AccentType, TagStatus } from "@/types";
+
+export type BadgeType = "accent" | "cat" | TagStatus;
 
 export interface BadgeProps {
   type?: BadgeType;
+  accent?: AccentType;
   className?: string;
   children: ReactNode;
 }
@@ -23,7 +20,8 @@ const STATUS_TYPES = new Set<BadgeType>([
 ]);
 
 export function Badge({
-  type = "accent-dny",
+  type = "accent",
+  accent = "sky",
   className = "",
   children,
 }: BadgeProps) {
@@ -37,5 +35,12 @@ export function Badge({
     .filter(Boolean)
     .join(" ");
 
-  return <span className={classes}>{children}</span>;
+  return (
+    <span
+      className={classes}
+      data-accent={type === "accent" ? accent : undefined}
+    >
+      {children}
+    </span>
+  );
 }

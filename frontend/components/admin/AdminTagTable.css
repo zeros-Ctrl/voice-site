@@ -1,0 +1,37 @@
+.vc-admin-table-wrap {
+  overflow-x: auto;
+  border-radius: var(--radius-lg);
+}
+
+.vc-admin-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.vc-admin-table th,
+.vc-admin-table td {
+  padding: 12px 14px;
+  text-align: left;
+  border-bottom: 1px solid rgba(186, 230, 253, 0.12);
+}
+
+.vc-admin-table th {
+  color: var(--text-muted);
+  font-weight: 600;
+  background: rgba(4, 12, 38, 0.42);
+}
+
+.vc-admin-table__title-link {
+  font-weight: 600;
+}
+
+.vc-admin-table__title-link:hover {
+  color: #7dd3fc;
+}
+
+.vc-admin-table__row-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
