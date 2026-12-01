@@ -34,6 +34,8 @@ export function ComposeForm({ editId = null }: ComposeFormProps) {
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
+  // Initialize edit draft strictly on editId / authenticated changes so late preset loading
+  // never re-fetches and overwrites unsaved user input.
   useEffect(() => {
     if (!editId) {
       setEditing(null);
@@ -49,9 +51,9 @@ export function ComposeForm({ editId = null }: ComposeFormProps) {
     setLoadingTag(true);
     fetchTagById(editId, { signal: controller.signal })
       .then((tag) => {
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted || tag.id !== editId) return;
         setEditing(tag);
-        setSelectedPreset(tag.voice_preset || defaultPresetId);
+        setSelectedPreset(tag.voice_preset || "");
         setTitle(tag.title || "");
         setCategory(tag.category || "日常");
         setText(tag.text || "");
@@ -70,17 +72,35 @@ export function ComposeForm({ editId = null }: ComposeFormProps) {
     return () => {
       controller.abort();
     };
-  }, [editId, authenticated, defaultPresetId, router, toast]);
+  }, [editId, authenticated, router, toast]);
 
+  // Preset fallback only adjusts the preset selection (and default lang when creating);
+  // never touches user-edited title/text/category fields.
   useEffect(() => {
-    if (editId || presets.length === 0) return;
+    if (presets.length === 0) return;
+
+    if (editId) {
+      if (!loadingTag && editing && !selectedPreset && defaultPresetId) {
+        setSelectedPreset(defaultPresetId);
+      }
+      return;
+    }
+
     const match = selectedPreset ? getPresetById(selectedPreset) : undefined;
     if (!match) {
       const first = presets[0];
       setSelectedPreset(first.id);
       setTextLang(first.default_text_lang || "zh");
     }
-  }, [editId, presets, selectedPreset, getPresetById]);
+  }, [
+    editId,
+    loadingTag,
+    editing,
+    presets,
+    selectedPreset,
+    defaultPresetId,
+    getPresetById,
+  ]);
 
   if (!authReady) {
     return (

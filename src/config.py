@@ -21,7 +21,9 @@ VOICE_ENV = os.environ.get("VOICE_ENV", "development").strip().lower() or "devel
 DEFAULT_ADMIN_PASSWORD = "orangepi"
 _RAW_ADMIN_PASSWORD = os.environ.get("VOICE_ADMIN_PASSWORD")
 ADMIN_PASSWORD_EXPLICIT = _RAW_ADMIN_PASSWORD is not None
-ADMIN_PASSWORD = _RAW_ADMIN_PASSWORD if _RAW_ADMIN_PASSWORD is not None else DEFAULT_ADMIN_PASSWORD
+ADMIN_PASSWORD = (
+    _RAW_ADMIN_PASSWORD if _RAW_ADMIN_PASSWORD is not None else DEFAULT_ADMIN_PASSWORD
+)
 
 SERVE_LEGACY_SPA = os.environ.get("VOICE_SERVE_LEGACY_SPA", "").strip().lower() in (
     "1",
@@ -30,8 +32,23 @@ SERVE_LEGACY_SPA = os.environ.get("VOICE_SERVE_LEGACY_SPA", "").strip().lower() 
     "on",
 )
 
+MIN_FREE_DISK_MB = max(0, int(os.environ.get("VOICE_MIN_FREE_DISK_MB", "200")))
+
 COOKIE_NAME = "voice_admin_session"
 SESSION_TTL = 7 * 24 * 3600  # 7 days
+
+_RAW_COOKIE_SECURE = os.environ.get("VOICE_COOKIE_SECURE")
+if _RAW_COOKIE_SECURE is None:
+    COOKIE_SECURE = VOICE_ENV == "production"
+else:
+    COOKIE_SECURE = _RAW_COOKIE_SECURE.strip().lower() in ("1", "true", "yes", "on")
+
+LOGIN_RATE_LIMIT_MAX_ATTEMPTS = max(
+    1, int(os.environ.get("VOICE_LOGIN_MAX_ATTEMPTS", "8"))
+)
+LOGIN_RATE_LIMIT_WINDOW_SEC = max(
+    1, int(os.environ.get("VOICE_LOGIN_WINDOW_SEC", "60"))
+)
 
 _default_cors_origins = [
     "http://localhost:3000",
@@ -99,8 +116,12 @@ __all__ = [
     "ADMIN_PASSWORD",
     "ADMIN_PASSWORD_EXPLICIT",
     "SERVE_LEGACY_SPA",
+    "MIN_FREE_DISK_MB",
     "COOKIE_NAME",
+    "COOKIE_SECURE",
     "SESSION_TTL",
+    "LOGIN_RATE_LIMIT_MAX_ATTEMPTS",
+    "LOGIN_RATE_LIMIT_WINDOW_SEC",
     "SECRET_KEY",
     "CORS_ORIGINS",
     "CORS_ORIGIN_REGEX",

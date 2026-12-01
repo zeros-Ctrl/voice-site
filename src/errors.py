@@ -26,10 +26,15 @@ class NotFoundError(AppError):
     status_code = 404
 
 
+class TooManyRequestsError(AppError):
+    status_code = 429
+
+
 __all__ = [
     "AppError",
     "BadRequestError",
     "UnauthorizedError",
     "ForbiddenError",
     "NotFoundError",
+    "TooManyRequestsError",
 ]

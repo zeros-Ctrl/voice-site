@@ -1,6 +1,7 @@
 """Single-thread synthesis queue scheduler programmed against TTSEnginePort."""
 
 import queue
+import shutil
 import threading
 import time
 import traceback
@@ -68,6 +69,19 @@ def get_tag_queue_info(tag_id: int) -> Tuple[float, int]:
     return live_elapsed, queue_pos
 
 
+def _ensure_sufficient_disk_space() -> None:
+    min_mb = max(0, int(config.MIN_FREE_DISK_MB))
+    if min_mb <= 0:
+        return
+    check_dir = config.AUDIO_DIR if config.AUDIO_DIR.exists() else config.DATA_DIR
+    free_bytes = shutil.disk_usage(str(check_dir)).free
+    if free_bytes < min_mb * 1024 * 1024:
+        free_mb = round(free_bytes / (1024 * 1024), 1)
+        raise OSError(
+            f"磁盘剩余空间不足（当前 {free_mb} MB，最低保留 {min_mb} MB），已中止合成以保护数据库"
+        )
+
+
 def _process_tag(tag_id: int, engine: Optional[TTSEnginePort] = None) -> None:
     row = fetch_tag_by_id(tag_id)
     if row is None:
@@ -75,7 +89,7 @@ def _process_tag(tag_id: int, engine: Optional[TTSEnginePort] = None) -> None:
 
     synth_version = int(row["synth_version"])
     if not mark_tag_synthesizing(tag_id, synth_version, time.time()):
-        # Tag was superseded by a newer synth_version or deleted before we began.
+        # Already claimed, superseded by a newer synth_version, or deleted.
         return
 
     text = row["text"]
@@ -91,6 +105,7 @@ def _process_tag(tag_id: int, engine: Optional[TTSEnginePort] = None) -> None:
     active_engine = engine if engine is not None else get_tts_engine()
 
     try:
+        _ensure_sufficient_disk_space()
         dur, elapsed = active_engine.synthesize_to_file(
             text=text,
             preset_id=preset_id,
@@ -103,14 +118,20 @@ def _process_tag(tag_id: int, engine: Optional[TTSEnginePort] = None) -> None:
         _record_worker_failure(tag_id, synth_version, exc)
         return
 
-    committed = mark_tag_ready(
-        tag_id=tag_id,
-        synth_version=synth_version,
-        audio_file=fname,
-        audio_duration=dur,
-        synth_seconds=elapsed,
-        updated_at=time.time(),
-    )
+    try:
+        committed = mark_tag_ready(
+            tag_id=tag_id,
+            synth_version=synth_version,
+            audio_file=fname,
+            audio_duration=dur,
+            synth_seconds=elapsed,
+            updated_at=time.time(),
+        )
+    except Exception as exc:
+        safe_delete_audio(config.AUDIO_DIR, fname)
+        _record_worker_failure(tag_id, synth_version, exc)
+        return
+
     if committed:
         safe_delete_audio(config.AUDIO_DIR, old_file, skip_filename=fname)
     else:

@@ -1,4 +1,4 @@
-"""Automated verification suite for voice-site architectural refactoring.
+"""Automated verification suite for voice-site architectural refactoring & hardening.
 
 Covers:
 1. Importing src.db / src.presets / src.app never loads torch or tts_engine.
@@ -6,11 +6,14 @@ Covers:
 3. Dynamic character/preset filtering (including dynamically added characters) & unknown voice handling.
 4. P0-1 synth_version race condition: editing A -> B during active synthesis publishes B and cleans stale A.
 5. P0-1 stale failure immunity: old job A failing after edit to B cannot overwrite B's state.
-6. TTSEnginePort injection via container & API routes (/api/presets, /api/status, /api/admin/warmup|unload).
-7. Production password enforcement & VOICE_SERVE_LEGACY_SPA toggle.
+6. Single-claim guard: mark_tag_synthesizing requires status='queued' so a version cannot be claimed twice.
+7. Low disk free-space guard & publish DB error cleanup (no orphan WAV, no stuck 'synthesizing').
+8. TTSEnginePort injection via container, production password enforcement, legacy SPA toggle,
+   login sliding-window rate limiting, and COOKIE_SECURE attribute toggle.
 """
 
 import os
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -18,8 +21,10 @@ import tempfile
 import threading
 import time
 import unittest
+from collections import namedtuple
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
+from unittest.mock import patch
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
@@ -27,6 +32,7 @@ if str(PROJECT_ROOT) not in sys.path:
 
 from fastapi.testclient import TestClient
 
+import src.api.auth_routes as auth_routes
 import src.config as config
 import src.container as container
 import src.db as db
@@ -36,6 +42,8 @@ from src.app import create_app
 from src.ports.tts import TTSEnginePort
 from src.schemas import TagCreateRequest, TagUpdateRequest
 from src.services import tags_service
+
+_FakeDiskUsage = namedtuple("DiskUsage", ["total", "used", "free"])
 
 
 class MockTTSEngine:
@@ -96,6 +104,10 @@ class VoiceSiteRefactoringTests(unittest.TestCase):
         self._orig_data_dir = config.DATA_DIR
         self._orig_audio_dir = config.AUDIO_DIR
         self._orig_db_path = config.DB_PATH
+        self._orig_cookie_secure = config.COOKIE_SECURE
+        self._orig_min_free_disk_mb = config.MIN_FREE_DISK_MB
+        self._orig_login_max = config.LOGIN_RATE_LIMIT_MAX_ATTEMPTS
+        self._orig_login_window = config.LOGIN_RATE_LIMIT_WINDOW_SEC
 
         config.DATA_DIR = self.tmp_root / "data"
         config.AUDIO_DIR = config.DATA_DIR / "audio"
@@ -106,15 +118,21 @@ class VoiceSiteRefactoringTests(unittest.TestCase):
         synthesis.stop_worker(join_timeout=2.0)
         synthesis.reset_worker_state()
         container.reset_tts_engine()
+        auth_routes.reset_login_rate_limiter()
 
     def tearDown(self) -> None:
         synthesis.stop_worker(join_timeout=2.0)
         synthesis.reset_worker_state()
         container.reset_tts_engine()
+        auth_routes.reset_login_rate_limiter()
 
         config.DATA_DIR = self._orig_data_dir
         config.AUDIO_DIR = self._orig_audio_dir
         config.DB_PATH = self._orig_db_path
+        config.COOKIE_SECURE = self._orig_cookie_secure
+        config.MIN_FREE_DISK_MB = self._orig_min_free_disk_mb
+        config.LOGIN_RATE_LIMIT_MAX_ATTEMPTS = self._orig_login_max
+        config.LOGIN_RATE_LIMIT_WINDOW_SEC = self._orig_login_window
         self._tmp_dir.cleanup()
 
     def _wait_until(self, predicate, timeout: float = 5.0) -> None:
@@ -203,7 +221,6 @@ class VoiceSiteRefactoringTests(unittest.TestCase):
             row = check_conn.execute("SELECT * FROM tags WHERE title='旧标签'").fetchone()
             self.assertIsNotNone(row)
             self.assertEqual(row["synth_version"], 1)
-            # Interrupted synthesizing status should also recover to queued.
             self.assertEqual(row["status"], "queued")
 
     def test_dynamic_character_and_preset_filtering(self) -> None:
@@ -259,6 +276,58 @@ class VoiceSiteRefactoringTests(unittest.TestCase):
         finally:
             presets.VOICE_PRESETS.pop(temp_preset_id, None)
 
+    def test_claim_requires_queued_status(self) -> None:
+        """mark_tag_synthesizing must only claim a row once while status='queued'."""
+        db.init_db()
+        row = db.insert_tag("ClaimOnce", "Hello", "dny_normal", "zh", 1.0, "日常", time.time())
+        tag_id = row["id"]
+
+        self.assertTrue(db.mark_tag_synthesizing(tag_id, 1, time.time()))
+        # Second claim on the exact same version must fail because status is already 'synthesizing'.
+        self.assertFalse(db.mark_tag_synthesizing(tag_id, 1, time.time()))
+
+    def test_low_disk_space_aborts_synthesis_and_marks_failed(self) -> None:
+        """When free disk space falls below MIN_FREE_DISK_MB, synthesis aborts cleanly without writing WAV."""
+        db.init_db()
+        mock_engine = MockTTSEngine()
+        row = db.insert_tag("LowDisk", "测试磁盘保护", "dny_normal", "zh", 1.0, "日常", time.time())
+        tag_id = row["id"]
+        config.MIN_FREE_DISK_MB = 200
+
+        low_disk = _FakeDiskUsage(total=10 * 1024**3, used=9.95 * 1024**3, free=50 * 1024**2)
+        with patch.object(shutil, "disk_usage", return_value=low_disk):
+            synthesis._process_tag(tag_id, engine=mock_engine)
+
+        self.assertEqual(mock_engine.calls, [])
+        self.assertEqual(list(config.AUDIO_DIR.iterdir()), [])
+        updated = db.fetch_tag_by_id(tag_id)
+        self.assertIsNotNone(updated)
+        self.assertEqual(updated["status"], "failed")
+        self.assertIn("磁盘剩余空间不足", updated["error_msg"])
+
+    def test_publish_db_failure_cleans_audio_and_marks_failed(self) -> None:
+        """If mark_tag_ready throws a DB error, uncommitted WAV is deleted and tag transitions to failed."""
+        db.init_db()
+        mock_engine = MockTTSEngine()
+        row = db.insert_tag("PublishFail", "测试发布写库失败", "dny_normal", "zh", 1.0, "日常", time.time())
+        tag_id = row["id"]
+
+        with patch.object(
+            synthesis,
+            "mark_tag_ready",
+            side_effect=sqlite3.OperationalError("database is locked"),
+        ):
+            synthesis._process_tag(tag_id, engine=mock_engine)
+
+        self.assertEqual(len(mock_engine.calls), 1)
+        generated_fname = mock_engine.calls[0][2]
+        self.assertFalse((config.AUDIO_DIR / generated_fname).exists())
+
+        updated = db.fetch_tag_by_id(tag_id)
+        self.assertIsNotNone(updated)
+        self.assertEqual(updated["status"], "failed")
+        self.assertIn("database is locked", updated["error_msg"])
+
     def test_p0_race_edit_a_to_b_during_synthesis_publishes_b(self) -> None:
         """P0-1: Editing text A -> B while A is actively synthesizing must publish audio B, never stale A."""
         db.init_db()
@@ -273,10 +342,8 @@ class VoiceSiteRefactoringTests(unittest.TestCase):
         tag_id = created["id"]
         self.assertEqual(created["synth_version"], 1)
 
-        # Wait until worker is inside synthesize_to_file for TEXT_A.
         self.assertTrue(mock_engine.started_event.wait(timeout=5.0))
 
-        # Edit tag to TEXT_B while TEXT_A is actively running.
         updated = tags_service.update_tag(
             tag_id,
             TagUpdateRequest(text="TEXT_B"),
@@ -284,7 +351,6 @@ class VoiceSiteRefactoringTests(unittest.TestCase):
         self.assertEqual(updated["synth_version"], 2)
         self.assertEqual(updated["status"], "queued")
 
-        # Release TEXT_A synthesis so stale commit attempts first, then worker processes TEXT_B.
         mock_engine.release_event.set()
 
         self._wait_until(
@@ -306,7 +372,6 @@ class VoiceSiteRefactoringTests(unittest.TestCase):
         self.assertTrue(final_audio.is_file())
         self.assertIn("MOCK_AUDIO:TEXT_B", final_audio.read_text(encoding="utf-8"))
 
-        # Stale audio generated for TEXT_A must have been cleaned up from disk.
         stale_filename = mock_engine.calls[0][2]
         self.assertNotEqual(stale_filename, final_row["audio_file"])
         self.assertFalse((config.AUDIO_DIR / stale_filename).exists())
@@ -328,7 +393,6 @@ class VoiceSiteRefactoringTests(unittest.TestCase):
         self.assertEqual(updated["synth_version"], 2)
         self.assertEqual(updated["status"], "queued")
 
-        # Release A -> A raises RuntimeError -> stale failure must be ignored -> B runs and succeeds.
         mock_engine.release_event.set()
 
         self._wait_until(
@@ -347,8 +411,8 @@ class VoiceSiteRefactoringTests(unittest.TestCase):
         final_audio = config.AUDIO_DIR / final_row["audio_file"]
         self.assertIn("MOCK_AUDIO:TEXT_B_OK", final_audio.read_text(encoding="utf-8"))
 
-    def test_security_config_and_legacy_spa_routes(self) -> None:
-        """Production enforces non-default password; legacy SPA is off by default and restorable via flag."""
+    def test_security_config_rate_limit_cookie_and_legacy_spa_routes(self) -> None:
+        """Verify production password policy, login rate limit, COOKIE_SECURE flag, and legacy SPA toggle."""
         with self.assertRaises(RuntimeError):
             config.validate_security_config(env="production", password="orangepi", explicit=False)
         with self.assertRaises(RuntimeError):
@@ -356,15 +420,16 @@ class VoiceSiteRefactoringTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             config.validate_security_config(env="production", password="   ", explicit=True)
 
-        # Valid production password passes.
         config.validate_security_config(env="production", password="s3cur3-custom-password", explicit=True)
-        # Development mode with default password logs warning and passes.
         config.validate_security_config(env="development", password="orangepi", explicit=False)
+
+        config.LOGIN_RATE_LIMIT_MAX_ATTEMPTS = 3
+        config.LOGIN_RATE_LIMIT_WINDOW_SEC = 60
+        config.COOKIE_SECURE = False
 
         mock_engine = MockTTSEngine()
         container.set_tts_engine(mock_engine)
 
-        # Default: legacy SPA disabled -> `/` and `/static/app.js` return 404.
         app_modern = create_app(serve_legacy_spa=False)
         with TestClient(app_modern) as client:
             self.assertEqual(client.get("/").status_code, 404)
@@ -378,12 +443,46 @@ class VoiceSiteRefactoringTests(unittest.TestCase):
             self.assertIn("model_groups", payload)
             self.assertEqual(
                 [c["accent"] for c in payload["characters"]],  # type: ignore[index]
-                ["sky", "violet"],
+                [c["accent"] for c in presets.list_characters()],
             )
 
-            # Login and exercise warmup / unload through injected TTSEnginePort.
-            login_resp = client.post("/api/auth/login", json={"password": config.ADMIN_PASSWORD})
+            # Exceed failed login rate limit for IP 1.2.3.4 -> 429 Too Many Requests.
+            attacker_headers = {"X-Forwarded-For": "1.2.3.4"}
+            for _ in range(3):
+                bad = client.post("/api/auth/login", json={"password": "wrong"}, headers=attacker_headers)
+                self.assertEqual(bad.status_code, 403)
+            throttled = client.post(
+                "/api/auth/login",
+                json={"password": config.ADMIN_PASSWORD},
+                headers=attacker_headers,
+            )
+            self.assertEqual(throttled.status_code, 429)
+
+            # Enabling COOKIE_SECURE adds Secure attribute on Set-Cookie (HTTPS-only).
+            admin_headers = {"X-Forwarded-For": "10.0.0.2"}
+            config.COOKIE_SECURE = True
+            secure_login_resp = client.post(
+                "/api/auth/login",
+                json={"password": config.ADMIN_PASSWORD},
+                headers=admin_headers,
+            )
+            self.assertEqual(secure_login_resp.status_code, 200)
+            self.assertIn("Secure", secure_login_resp.headers.get("set-cookie", ""))
+            # Plain HTTP client must NOT transmit the Secure cookie -> 401.
+            self.assertEqual(
+                client.post("/api/admin/warmup", json={"preset_id": "dny_normal"}).status_code,
+                401,
+            )
+
+            # With COOKIE_SECURE=False (LAN HTTP dev mode), login cookie works over HTTP.
+            config.COOKIE_SECURE = False
+            login_resp = client.post(
+                "/api/auth/login",
+                json={"password": config.ADMIN_PASSWORD},
+                headers=admin_headers,
+            )
             self.assertEqual(login_resp.status_code, 200)
+            self.assertNotIn("Secure", login_resp.headers.get("set-cookie", ""))
 
             warmup_resp = client.post("/api/admin/warmup", json={"preset_id": "dny_normal"})
             self.assertEqual(warmup_resp.status_code, 200)
@@ -397,7 +496,6 @@ class VoiceSiteRefactoringTests(unittest.TestCase):
             self.assertEqual(unload_resp.status_code, 200)
             self.assertEqual(unload_resp.json()["loaded_models"], [])
 
-        # Opt-in legacy SPA restores `/` and `/static/app.js` (original static/ untouched).
         app_legacy = create_app(serve_legacy_spa=True)
         with TestClient(app_legacy) as client:
             root_resp = client.get("/")

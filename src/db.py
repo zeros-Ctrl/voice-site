@@ -261,7 +261,7 @@ def mark_tag_synthesizing(tag_id: int, synth_version: int, updated_at: float) ->
             """
             UPDATE tags
             SET status='synthesizing', error_msg='', updated_at=?
-            WHERE id=? AND synth_version=?
+            WHERE id=? AND synth_version=? AND status='queued'
             """,
             (updated_at, tag_id, synth_version),
         )
